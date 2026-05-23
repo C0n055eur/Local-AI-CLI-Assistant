@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+.eggs/
+*.egg-info/
+dist/
+build/
+
+# IDEs & Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+*.cover
+
+# Local environment variables
+.env
+.env.local
+
+# Project-specific data (local-ai stores encrypted data here)
+.local-ai/
+raw_events.db
+memories.db
+
+# OS files
+.DS_Store
+*.plist
+
+# Temporary files
+*.tmp
+.temp/

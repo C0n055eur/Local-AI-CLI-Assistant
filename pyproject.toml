@@ -1,0 +1,24 @@
+[build-system]
+requires      = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name            = "local-ai-assistant"
+version         = "0.1.0"
+description     = "Privacy-first local AI CLI memory assistant"
+readme          = "README.md"
+requires-python = ">=3.10"
+dependencies    = [
+    "click>=8.1",
+    "rich>=13.0",
+    "cryptography>=42.0",
+    "keyring>=25.0",
+    "anthropic>=0.28",   # only invoked when routing verdict is cloud_ai
+]
+
+[project.scripts]
+local-ai = "local_ai.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["local_ai*"]
