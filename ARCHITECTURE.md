@@ -20,6 +20,11 @@ Raw event content is *untrusted input* — it may contain credentials, PII, or a
 - **Principle of least privilege**: a future read-only search daemon can be granted access to `memories.db` only, with no file-system path to `raw_events.db`.
 - **Key rotation** can decrypt and re-encrypt `raw_events.db` while `memories.db` (plaintext structured summaries) remains unaffected.
 
+**Tradeoffs with separate databases:**
+1. Cannot link between two databases. So, it gets complex if we want to update/delete a record.
+2. Two connections need to be built for ingestion.
+3. Complex to wrap write actions in a transaction involving both the database. SQLite specifically allows multi-database transactions using ATTACH DATABASE
+
 ### Pipeline gate ordering
 
 Classification and routing **always run before** any data is written to disk or transmitted to a network endpoint. The pipeline executes in this strict order:
@@ -39,7 +44,7 @@ No bytes leave the process boundary before a routing verdict is issued and the s
 ### Why not a key-value store (LMDB, RocksDB)?
 Key-value stores lack a query layer. Range deletions ("everything before timestamp T") require iterating all keys. SQLite gives us indexed range deletes, FTS5, and atomic transactions out of the box.
 
-### Why not PostgreSQL / DuckDB?
+### Why not PostgreSQL / MongoDB / DuckDB?
 Both require either a server daemon or significant install footprint. A local CLI assistant must start instantly and impose zero operational burden on the developer's workstation.
 
 ### Why SQLite specifically?
