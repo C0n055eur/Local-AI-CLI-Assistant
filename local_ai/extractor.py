@@ -39,6 +39,37 @@ _TECH_TERMS_RE = re.compile(
     r"Python|TypeScript|React|Node|Django|FastAPI|Terraform|Ansible)\b"
 )
 
+# Patterns for confidential content to redact
+_REDACTION_PATTERNS = [
+    # API keys and tokens (sk_, pk_, Bearer, etc.)
+    (r"\b(?:sk|pk|api|secret|token|key)_[A-Za-z0-9]{20,}\b", "[REDACTED_KEY]"),
+    # AWS secret keys
+    (r"(?:aws_secret_access_key|AKIA[0-9A-Z]{16})", "[REDACTED_AWS]"),
+    # Bearer/JWT tokens
+    (r"\bBearer\s+[A-Za-z0-9\-_.]+", "[REDACTED_TOKEN]"),
+    (r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "[REDACTED_JWT]"),
+    # Password patterns
+    (r"(?:password|passwd|pwd)\s*[=:]\s*[^\s]+", "[REDACTED_PASSWORD]"),
+    # Database connection strings (basic)
+    (r"(?:mysql|postgresql|mongodb)://[^\s]+", "[REDACTED_CONNECTION_STRING]"),
+    # Credit card numbers (16 digits)
+    (r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", "[REDACTED_CARD]"),
+    # Social Security Number (XXX-XX-XXXX pattern)
+    (r"\b\d{3}-\d{2}-\d{4}\b", "[REDACTED_SSN]"),
+    # Phone numbers (basic)
+    (r"\b(?:\+?\d{1,3}[-.\s]?)?\(?[\d]{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b", "[REDACTED_PHONE]"),
+    # Private keys (PEM format markers)
+    (r"-----BEGIN (?:RSA |DSA |EC )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |DSA |EC )?PRIVATE KEY-----", "[REDACTED_PRIVATE_KEY]"),
+    # Generic secret/key=value patterns
+    (r"(?:secret|api_key|apikey|access_key|private_key)\s*[=:]\s*['\"]?[^\s'\"]+['\"]?", "[REDACTED_SECRET]"),
+    # Patient/Account/Reference IDs (ID XXX-XXX-XX, ID-123-ABC, Patient ID 908-112-AC, etc.)
+    (r"\b(?:patient|account|employee|user|record|reference|member)\s+(?:id|number)\s+[A-Z0-9]{3,}(?:[-_][A-Z0-9]{2,})*\b", "[REDACTED_ID]"),
+    # Generic ID patterns (ID followed by alphanumeric)
+    (r"\bID[\s-]?[A-Z0-9]{3,}(?:[-_][A-Z0-9]{2,})*\b", "[REDACTED_ID]"),
+    # Medical/Healthcare IDs and patient identifiers
+    (r"\b(?:MRN|EMR|EHR|Chart\s+Number)[\s-]?[A-Z0-9]{3,}(?:[-_][A-Z0-9]{2,})*\b", "[REDACTED_MEDICAL_ID]"),
+]
+
 
 def extract_local(event: Dict[str, Any], sensitivity: str) -> Dict[str, Any]:
     """Rule-based extraction — no network calls."""
@@ -110,12 +141,23 @@ def _extract_topics(content: str) -> List[str]:
 
 
 def _summarise(content: str) -> str:
-    """Extractive summary: first two sentences, capped at 220 chars."""
+    """Extractive summary: first two sentences, capped at 220 chars. Redacts confidential content."""
     sentences = re.split(r"(?<=[.!?])\s+", content.strip())
     summary = " ".join(sentences[:2]).strip()
     if len(summary) > 220:
         summary = summary[:217] + "..."
-    return summary or content[:220]
+    
+    # Apply redaction to remove confidential content
+    summary = _redact(summary)
+    
+    return summary or _redact(content[:220])
+
+
+def _redact(text: str) -> str:
+    """Remove or mask confidential content like API keys, passwords, IDs, etc."""
+    for pattern, replacement in _REDACTION_PATTERNS:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -126,18 +168,22 @@ def extract_cloud(event: Dict[str, Any], sensitivity: str) -> Dict[str, Any]:
     """
     Structured memory extraction via Anthropic Claude.
     Called ONLY when the routing verdict is cloud_ai.
+    Redacts confidential content before sending to API.
     Raises on API error — caller should catch and fall back to extract_local.
     """
     import anthropic  # import here; only needed on the cloud path
 
     client = anthropic.Anthropic()
 
+    # Redact sensitive content from event before sending to cloud
+    redacted_content = _redact(event.get("content", ""))
+
     prompt = f"""You are a memory extraction assistant. Extract structured information from the workstation event below.
 
 Event type : {event.get("type")}
 App        : {event.get("app")}
 Source     : {event.get("source")}
-Content    : {event.get("content")}
+Content    : {redacted_content}
 
 Return ONLY a valid JSON object — no markdown fences, no preamble — with exactly these fields:
 {{
