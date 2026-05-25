@@ -202,8 +202,40 @@ def search_memories_fts(query: str) -> List[Dict[str, Any]]:
 # Deletion / lifecycle helpers
 # ---------------------------------------------------------------------------
 
+def delete_events_before(iso_timestamp: str) -> tuple[int, int]:
+    """
+    Delete memories and raw events before the given ISO 8601 timestamp atomically.
+    
+    Uses ATTACH DATABASE to ensure both deletions are wrapped in a single transaction.
+    If either deletion fails, both are rolled back to maintain consistency.
+    
+    Returns: (n_raw_deleted, n_mem_deleted)
+    """
+    with sqlite3.connect(MEMORIES_DB) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute(f"ATTACH DATABASE '{RAW_EVENTS_DB}' AS raw_db")
+        
+        # Delete from raw_events first
+        cur_raw = conn.execute(
+            "DELETE FROM raw_db.raw_events WHERE ingested_at < ?", (iso_timestamp,)
+        )
+        n_raw = cur_raw.rowcount
+        
+        # Then delete from memories
+        cur_mem = conn.execute(
+            "DELETE FROM memories WHERE created_at < ?", (iso_timestamp,)
+        )
+        n_mem = cur_mem.rowcount
+        
+        # Both succeed or both fail (auto-commit via context manager)
+        return (n_raw, n_mem)
+
+
 def delete_memories_before(iso_timestamp: str) -> int:
-    """Delete memories created before the given ISO 8601 timestamp."""
+    """Delete memories created before the given ISO 8601 timestamp.
+    
+    DEPRECATED: Use delete_events_before() instead for atomic cross-database deletion.
+    """
     with _mem_conn() as conn:
         cur = conn.execute(
             "DELETE FROM memories WHERE created_at < ?", (iso_timestamp,)
@@ -212,7 +244,10 @@ def delete_memories_before(iso_timestamp: str) -> int:
 
 
 def delete_raw_events_before(iso_timestamp: str) -> int:
-    """Delete raw events ingested before the given ISO 8601 timestamp."""
+    """Delete raw events ingested before the given ISO 8601 timestamp.
+    
+    DEPRECATED: Use delete_events_before() instead for atomic cross-database deletion.
+    """
     with _raw_conn() as conn:
         cur = conn.execute(
             "DELETE FROM raw_events WHERE ingested_at < ?", (iso_timestamp,)

@@ -30,8 +30,7 @@ from local_ai.router import load_settings
 from local_ai.router import route as compute_route
 from local_ai.search import search as do_search
 from local_ai.storage import (
-    delete_memories_before,
-    delete_raw_events_before,
+    delete_events_before,
     get_all_memories,
     get_stats,
     init_storage,
@@ -251,8 +250,7 @@ def wipe(hours: int | None, wipe_everything: bool) -> None:
 
     if hours is not None:
         cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
-        n_raw = delete_raw_events_before(cutoff)
-        n_mem = delete_memories_before(cutoff)
+        n_raw, n_mem = delete_events_before(cutoff)
         console.print(
             f"[yellow]Deleted {n_raw} raw event(s) and {n_mem} memory(s) "
             f"from the last {hours} hour(s).[/]"
