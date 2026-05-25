@@ -21,9 +21,10 @@ Raw event content is *untrusted input* — it may contain credentials, PII, or a
 - **Key rotation** can decrypt and re-encrypt `raw_events.db` while `memories.db` (plaintext structured summaries) remains unaffected.
 
 **Tradeoffs with separate databases:**
-1. Cannot link between two databases. So, it gets complex if we want to update/delete a record.
-2. Two connections need to be built for ingestion.
-3. Complex to wrap write actions in a transaction involving both the database. SQLite specifically allows multi-database transactions using ATTACH DATABASE
+
+- Cannot link between two databases. So, it gets complex if we want to update/delete a record.
+- Two connections need to be built for ingestion.
+- Complex to wrap write actions in a transaction involving both the database. SQLite specifically allows multi-database transactions using ATTACH DATABASE
 
 ### Pipeline gate ordering
 
@@ -63,6 +64,13 @@ DELETE FROM memories WHERE created_at < '2026-05-19T10:00:00+00:00';
 ```
 
 This runs in O(log n) via the index, never a full scan.
+
+**Limitations:**
+
+- Only one write transaction at a time.
+- Not suitable for high-concurrency scenarios with multiple simultaneous writes.
+- Performance can degrade with very large databases.
+- Concurrent read access is blocked during write operations without WAL mode. 
 
 ---
 
@@ -107,6 +115,13 @@ Password-based key derivation (PBKDF2, Argon2) requires a UX prompt on every CLI
 - Store the key in a dotfile (e.g., `~/.local-ai/key`) — readable by any process running as the same user.
 - Derive the key from the hostname or machine UUID — trivially reproducible by an attacker with access to the disk.
 - Hardcode a default key — defeats the entire purpose of encryption.
+
+**Limitations of OS keyring:**
+
+- It is different in different OS systems, so it requires libraries like keyring in Python to be cross platform compatible.
+- It requires user login through GUI to access the key which is not ideal for a background process system.
+- It is still susceptible to advanced threats like malware running under the same user session which can access keyring entries.
+
 
 ---
 
