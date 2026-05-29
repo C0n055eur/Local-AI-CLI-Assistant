@@ -13,12 +13,10 @@ Raw events and extracted memories live in **different SQLite files**:
 
 **Why this matters:**
 
-Raw event content is *untrusted input* — it may contain credentials, PII, or adversarial prompt-injection text. Extracted memories are a *sanitised, structured projection* of that raw signal. Separating them enforces a clear trust boundary:
+Raw event content is *untrusted input* — it may contain credentials, PII, or adversarial prompt-injection text. Extracted memories are a *sanitised, structured projection* of that raw signal. Separation enforces a hard boundary:
 
 - The **search path** (`memories.db` only) never touches or decrypts raw blobs. A memory search cannot accidentally surface a raw Stripe key.
-- A **targeted deletion** ("forget the last 2 hours") can be executed independently on each store, with no risk of orphaned cross-references causing partial data leakage.
 - **Principle of least privilege**: a future read-only search daemon can be granted access to `memories.db` only, with no file-system path to `raw_events.db`.
-- **Key rotation** can decrypt and re-encrypt `raw_events.db` while `memories.db` (plaintext structured summaries) remains unaffected.
 
 **Tradeoffs with separate databases:**
 
@@ -83,7 +81,7 @@ All raw event content is encrypted with **Fernet** (`cryptography` library):
 - HMAC-SHA256 authentication tag
 - Random IV per ciphertext — identical plaintexts produce different ciphertexts
 
-Memories are stored in plaintext because they are already distilled, summarised, and stripped of raw credentials. The trade-off: faster search, no decryption overhead, and the understanding that summaries should not reproduce verbatim secrets. The extractor's prompts and local rules are designed to summarise rather than echo.
+Memories are stored in plaintext because they are already distilled, summarised, and stripped of raw credentials. The trade-off: faster search, no decryption overhead, and the understanding that structured data is lower-risk than raw content.
 
 ### Key custody strategy (priority order)
 
@@ -108,7 +106,7 @@ local_ai/crypto.py → _load_key()
 
 ### Why not derive the key from a user password?
 
-Password-based key derivation (PBKDF2, Argon2) requires a UX prompt on every CLI invocation, which is disruptive for a background process. The OS keyring is superior: it leverages the user's existing login session for authentication, integrates with hardware secure enclaves on modern hardware, and provides the same security with zero friction.
+Password-based key derivation (PBKDF2, Argon2) requires a UX prompt on every CLI invocation, which is disruptive for a background process. The OS keyring is superior: it leverages the user's existing login session and credential store, amortizing the authentication cost across many invocations.
 
 ### What we deliberately do NOT do
 
@@ -150,7 +148,7 @@ local-ai wipe --all
 
 1. Overwrite each `.db` file with null bytes (`\x00 * file_size`) before `unlink()`.
 2. This provides best-effort data destruction on traditional HDDs.
-3. On SSDs with wear-levelling, the overwrite may not reach the original physical sectors. The correct primary control for SSDs is **full-disk encryption** (FileVault on macOS, LUKS on Linux, BitLocker on Windows), where wiping is achieved by discarding the volume encryption key. Our file-level overwrite is defence-in-depth on top of FDE.
+3. On SSDs with wear-levelling, the overwrite may not reach the original physical sectors. The correct primary control for SSDs is **full-disk encryption** (FileVault on macOS, LUKS on Linux, BitLocker on Windows).
 
 ### Future: per-person or per-project deletion
 
